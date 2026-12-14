@@ -220,3 +220,6 @@ __marimo__/
 
 # SafeStep detection: runtime queue of events not yet delivered to the dashboard
 events_queue.jsonl*
+
+# Generated patch files
+*.patch
