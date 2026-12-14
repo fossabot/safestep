@@ -8,7 +8,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $_POST['username'] ?? '';
     $pass = $_POST['password'] ?? '';
 
+    // Non-string input (e.g. username[]=x) must fail the login, not raise a TypeError (HTTP 500).
     if (
+        is_string($user) && is_string($pass) &&
         hash_equals($config['username'], $user) &&
         password_verify($pass, $config['password_hash'])
     ) {

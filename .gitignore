@@ -14,8 +14,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Anchored to the repo root: an unanchored 'lib/' also hid host/host/lib/ (bootstrap.php).
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -216,3 +217,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SafeStep detection: runtime queue of events not yet delivered to the dashboard
+events_queue.jsonl*

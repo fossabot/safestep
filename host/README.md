@@ -88,7 +88,16 @@ docker compose ps
 docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < safestep-backup.sql
 ```
 
-インポート後、`events` の列・インデックス・文字コードが元環境と一致することを確認してください。元DBをフルダンプから復元した場合、初期化SQLを戻す必要はありません。初期化SQLは新規DB用です。
+インポート後、`events` の列・インデックス・文字コードが元環境と一致することを確認してください。元DBをフルダンプから復元した場合、`001-create-events.sql` を戻す必要はありません。ただし、ダンプが端末管理機能（`devices` など）の追加前のものである場合は、次の「既存DBへの端末管理テーブルの追加」を実施してください。
+
+## 既存DBへの端末管理テーブルの追加（002）
+
+`database/init/` のSQLは、DBボリュームが**空の初回起動時にしか**実行されません。端末管理・heartbeat・レポート機能の追加前から使っているDBでは、`devices`、`device_settings`、`device_status` が存在せず、`/admin.php` と `/api/device/heartbeat.php` などがエラー（HTTP 500）になります。次のコマンドで手動適用してください（`CREATE TABLE IF NOT EXISTS` のため繰り返し実行しても安全で、`events` には触れません）。先にバックアップを取得してください。
+
+```bash
+docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < database/init/002-device-management.sql
+docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SHOW TABLES;"'
+```
 
 ## 新規DBで起動する場合
 
@@ -118,9 +127,12 @@ curl -i -X POST http://<Raspberry-PiのIPアドレス>:8080/api/event.php \
 ログ確認：
 
 ```bash
-docker compose logs --tail=100 web
 docker compose logs --tail=100 db
+tail -n 100 logs/apache/error.log
+tail -n 100 logs/apache/access.log
 ```
+
+このComposeは `/var/log/apache2` を `./logs/apache` にマウントしているため、Apache・PHPのログ（PHPの `error_log()` を含む）はホスト側の `logs/apache/` に出力されます。この場合、`docker compose logs web` にはApache・PHPのログが表示されないことがあります。ログのローテーションは設定されていないため、長期運用ではファイルサイズを定期的に確認してください。
 
 停止・再起動：
 
@@ -143,7 +155,13 @@ docker compose exec -T db sh -c 'exec mariadb-dump -u"$MARIADB_USER" -p"$MARIADB
 ## 運用上の注意
 
 - このComposeはHTTPの8080番で公開します。インターネットへ直接公開せず、LAN内またはVPN経由で利用してください。外部公開が必要ならTLS対応リバースプロキシ（Caddy等）を前段に追加し、ファイアウォールも設定してください。
-- `dashboard.js` はChart.jsをjsDelivr CDNから読み込みます。管理画面を開く端末にインターネット接続がない場合は、Chart.jsをローカル配信へ切り替えてください。
+- `index.php` と `report.php` はChart.jsをjsDelivr CDNから読み込みます。管理画面を開く端末にインターネット接続がない場合は、Chart.jsをローカル配信へ切り替えてください。
+- 時刻設定：DBコンテナは `TZ: Asia/Tokyo`、Webコンテナも `TZ` と `date.timezone=Asia/Tokyo` を設定しています（`Dockerfile` を変更したため、反映には `docker compose up -d --build` が必要です）。DBの時刻は次のコマンドで確認できます。`system_time_zone` が `JST` で、`NOW()` が日本時間になっているはずです。直近24時間の集計はこの前提で動作します。
+
+  ```bash
+  docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" -e "SELECT @@system_time_zone, NOW(), UTC_TIMESTAMP();"'
+  ```
+- `host/host/lib/bootstrap.php`（端末管理・レポート・heartbeatのAPIが読み込む共通処理）がリポジトリに含まれていることを確認してください。ない場合、それらのAPIはHTTP 500になります。
 - Raspberry Pi 5の冷却・電源・ストレージ品質を確保してください。24/7用途では高耐久microSDよりSSDの利用を推奨します。
 - `restart: unless-stopped` はプロセス停止時の再起動設定であり、電源・ストレージ故障やDBバックアップの代替にはなりません。
 - イメージタグはメジャー・マイナーバージョンを固定していますが、長期運用では定期的にセキュリティ更新とバックアップ検証を行ってください。

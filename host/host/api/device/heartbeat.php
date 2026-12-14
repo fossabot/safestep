@@ -52,7 +52,7 @@ try {
         json_out(400, ['ok' => false, 'error' => 'invalid applied_version']);
     }
     $agent_version = $data['agent_version'] ?? '';
-    if (!is_string($agent_version) || preg_match('/^[A-Za-z0-9._-]{1,32}$/', $agent_version) !== 1) {
+    if (!is_string($agent_version) || preg_match('/^[A-Za-z0-9._-]{1,32}\z/', $agent_version) !== 1) {
         json_out(400, ['ok' => false, 'error' => 'invalid agent_version']);
     }
 

@@ -92,15 +92,18 @@ fi
 export SAFESTEP_DEVICE_TOKEN="${SAFESTEP_DEVICE_TOKEN:-}"
 
 # --- Check dashboard API connection ---
+# Detection and the alarm must not depend on the network, so an unreachable dashboard only
+# produces a warning. Events are saved in a local queue (events_queue.jsonl in the project
+# folder) and are sent automatically when the dashboard can be reached again.
 CODE=$(curl -sS -o /dev/null -m 5 -w "%{http_code}" "$SAFESTEP_URL")
 
-if [ "$CODE" != "405" ]; then
-    echo "Cannot reach the dashboard API (HTTP code: $CODE)."
-    echo "Check the dashboard Raspberry Pi and network connection."
-    exit 1
+if [ "$CODE" = "405" ]; then
+    echo "Dashboard API reachable."
+else
+    echo "WARNING: Cannot reach the dashboard API (HTTP code: $CODE)."
+    echo "         Check the dashboard Raspberry Pi and network connection."
+    echo "         Detection and the alarm start anyway; events are queued and sent when it is reachable."
 fi
-
-echo "Dashboard API reachable."
 
 # --- Start alarm player ---
 mkdir -p "$PROJECT_DIR/alarm"
@@ -161,12 +164,22 @@ echo "Starting SafeStep detection..."
 # --- Run detection in Docker ---
 # -it removed for systemd compatibility
 
+# The detection window in safestep_run.py (ACTIVE_START/ACTIVE_END) is judged with the
+# container's local clock, so the container must run in Japan time (the image defaults to UTC).
+# The image is pinned by digest: this is the exact image that `ultralytics/ultralytics:latest-arm64`
+# resolved to on the device (checked with `docker image inspect ... RepoDigests`), so behavior is
+# unchanged and a later upstream release cannot silently replace it. To use another image,
+# export SAFESTEP_IMAGE before starting, e.g.
+#   SAFESTEP_IMAGE=ultralytics/ultralytics:latest-arm64 ./start_safestep.sh
+SAFESTEP_IMAGE="${SAFESTEP_IMAGE:-ultralytics/ultralytics@sha256:167ae810552a4b337164863df0b0181ae611b3b256328e0b26de23bf024e9cdb}"
+
 docker run --rm \
   --device /dev/video0:/dev/video0 \
+  -e TZ=Asia/Tokyo \
   -e SAFESTEP_URL \
   -e SAFESTEP_DEVICE \
   -e SAFESTEP_API_KEY \
   -v "$PROJECT_DIR":/workspace \
   -w /workspace \
-  ultralytics/ultralytics:latest-arm64 \
+  "$SAFESTEP_IMAGE" \
   python safestep_run.py

@@ -1,4 +1,10 @@
 <?php
+// Low-risk security headers for every page that includes this file.
+// (No CSP / HSTS / Secure cookie on purpose: the app runs over plain HTTP and loads Chart.js from a CDN.)
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: same-origin');
+
 session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax',

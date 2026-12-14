@@ -29,6 +29,10 @@ def announce_enabled():
 # The one sound file that is played for every alarm.
 ALARM_FILE = "alert.wav"
 
+# ALSA output device passed to aplay -D. The default is the USB speaker used so far;
+# set SAFESTEP_AUDIO_DEVICE (see `aplay -L`) when the speaker is replaced.
+AUDIO_DEVICE = os.environ.get("SAFESTEP_AUDIO_DEVICE", "plughw:CARD=UACDemoV10,DEV=0")
+
 # Silence between the end of one playback and the start of the next.
 GAP_SEC = 3.0
 
@@ -53,7 +57,7 @@ def play(path):
     try:
         return subprocess.Popen([
             "aplay",
-            "-D", "plughw:CARD=UACDemoV10,DEV=0",
+            "-D", AUDIO_DEVICE,
             "-q",
             path,
         ])
@@ -113,6 +117,9 @@ def main():
 
             if proc is not None and proc.poll() is not None:
                 # The playback has just finished: start the gap.
+                if proc.returncode != 0:
+                    # aplay failed (device missing/busy, etc.): leave a trace instead of failing silently.
+                    print(f"WARNING: aplay exited with code {proc.returncode} (device: {AUDIO_DEVICE})")
                 proc = None
                 next_allowed = time.monotonic() + GAP_SEC
 

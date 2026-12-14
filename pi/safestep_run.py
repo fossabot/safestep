@@ -5,7 +5,7 @@ from datetime import datetime, time as dtime, timedelta
 
 from ultralytics import YOLO
 
-from safestep_client import send_event
+from safestep_client import enqueue_event, send_event, start_sender
 
 MODEL_PATH = "/workspace/yolo26n_ncnn_model"
 
@@ -21,6 +21,11 @@ REVERSE_WINDOW_SEC = 30  # count reverse crossings seen in the last N seconds
 REVERSE_THRESHOLD = 1    # every reverse crossing sounds the alarm
 ALARM_COOLDOWN_SEC = 0   # no cooldown here; alarm_player.py prevents overlapping
 ALARM_TRIGGER_PATH = "trigger"
+
+# When a detection session fails (e.g. the camera is unplugged) or its stream ends while the
+# window is still open, wait before retrying so the loop never spins. Doubles up to the max.
+RETRY_WAIT_MIN_SEC = 5
+RETRY_WAIT_MAX_SEC = 60
 
 # Active time window (device local time). Detection runs only in [START, END).
 ACTIVE_START = dtime(12, 45)
@@ -50,8 +55,15 @@ def wait_until_active():
 
 
 def send_async(track_id, direction, is_reverse):
-    """Send in a background thread so detection never waits for the network."""
+    """Hand the event to the delivery queue so detection never waits for the network.
 
+    The queue is saved to disk and retried until the dashboard accepts the event.
+    """
+    if enqueue_event(track_id, direction, is_reverse):
+        print("  -> queued for the dashboard")
+        return
+
+    # The queue could not be written (e.g. the disk is full): fall back to one send attempt.
     def worker():
         ok = send_event(track_id, direction, is_reverse)
         print(f"  -> sent to dashboard: {ok}")
@@ -169,9 +181,30 @@ def main():
     print(f"Scheduler started. Active window: {ACTIVE_START:%H:%M}-{ACTIVE_END:%H:%M}")
     print("Press Ctrl+C to stop.")
 
+    # Deliver events that are still queued from an earlier run (e.g. sent after the dashboard was down).
+    start_sender()
+
+    retry_wait = RETRY_WAIT_MIN_SEC
     while True:
         wait_until_active()
-        run_session(model)
+        started = time.monotonic()
+        try:
+            run_session(model)
+        except Exception as e:  # keep the scheduler alive; KeyboardInterrupt still stops it
+            print(f"Session error ({type(e).__name__}): {e}")
+            failed = True
+        else:
+            failed = False
+
+        if is_active():
+            # The session ended although the window is still open (error or stream end).
+            if time.monotonic() - started > RETRY_WAIT_MAX_SEC:
+                retry_wait = RETRY_WAIT_MIN_SEC  # it ran for a while: not a rapid failure loop
+            print(f"{'Session failed' if failed else 'Stream ended'}; retrying in {retry_wait}s")
+            time.sleep(retry_wait)
+            retry_wait = min(retry_wait * 2, RETRY_WAIT_MAX_SEC)
+        else:
+            retry_wait = RETRY_WAIT_MIN_SEC
 
 
 if __name__ == "__main__":

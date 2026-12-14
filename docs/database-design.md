@@ -2,7 +2,7 @@
 
 - 対象システム：SafeStep AI
 - 文書の位置づけ：現行実装に基づくデータベース設計
-- 更新日：2026年11月11日
+- 更新日：2026年12月11日
 
 ## 1. 目的と適用範囲
 
@@ -23,6 +23,9 @@
 | テーブル | 用途 | 作成定義 |
 | --- | --- | --- |
 | `events` | 端末から受信した方向判定イベント | [`001-create-events.sql`](../host/database/init/001-create-events.sql) |
+| `devices` | 登録済み検知端末と、端末トークンのSHA-256ハッシュ | [`002-device-management.sql`](../host/database/init/002-device-management.sql) |
+| `device_settings` | 管理者が設定する端末ごとの設定値（音声アナウンスON/OFFと版番号） | 同上 |
+| `device_status` | 端末が最後に報告した状態（heartbeat） | 同上 |
 
 ## 4. `events`テーブル
 
@@ -98,9 +101,45 @@ CREATE TABLE IF NOT EXISTS events (
 - APIキー、DBパスワード、ログイン情報はリポジトリに登録せず、環境設定・非公開設定ファイルで管理してください。
 - 定期バックアップを実施し、実際に復元できることも確認してください。手順は[`host/README.md`](../host/README.md)を参照してください。
 
-## 8. 参照実装
+## 8. 端末管理テーブル
+
+端末の登録・設定・死活監視のためのテーブルです。`events`テーブルには手を加えません。外部キーは定義していません。
+
+| テーブル | 主キー | 主なカラム |
+| --- | --- | --- |
+| `devices` | `device_name` | `token_hash`（`CHAR(64)`、一意）、`created_at`。トークン本体は保存せず、SHA-256のみ保存します。 |
+| `device_settings` | `device_name` | `announce_enabled`、`version`（実際に値が変わるたびに増加）、`updated_at`、`updated_by` |
+| `device_status` | `device_name` | `last_seen_at`（`DATETIME`、DBの時計）、`detection_running`、`player_running`、`applied_announce`、`applied_version`、`agent_version` |
+
+- 端末は[`heartbeat.php`](../host/host/api/device/heartbeat.php)へ`X-Device-Token`ヘッダー付きで状態を送り、サーバー側の設定値を受け取ります。設定の正はサーバーです。
+- 管理画面のAPIは`host/host/api/admin/`（`devices.php`、`device_register.php`、`device_settings.php`、`report.php`）です。ログインセッションを要求し、変更系はCSRFトークンも要求します。
+- これらのAPIは共通処理`host/host/lib/bootstrap.php`を読み込みます。このファイルがGitに含まれていないと、上記APIは動作しません。
+- **既存DBへの適用：** `docker-entrypoint-initdb.d`の初期化SQLは、DBボリュームが空の初回起動時にしか実行されません。端末管理機能の追加前から使っているDBには、[`host/README.md`](../host/README.md)の手順で`002-device-management.sql`を手動で適用してください。
+
+## 9. 時刻の扱い
+
+| 項目 | 基準 | 備考 |
+| --- | --- | --- |
+| `events.occurred_at`（`DATETIME`） | 検知端末が付けた日本時間の文字列 | `safestep_client.py`が`SAFESTEP_UTC_OFFSET`（既定+9）で生成。サーバーは変換せずそのまま保存します。 |
+| `events.received_at`（`TIMESTAMP`） | DBのセッションタイムゾーン | 内部ではUTCで保持され、表示時にセッションTZへ変換されます。 |
+| `device_status.last_seen_at`（`DATETIME`） | DBの`NOW()` | 端末の時計は使いません。オンライン判定も同じDB時計で行います。 |
+| 直近24時間の集計（`analytics.php`） | `occurred_at`と`NOW()`の比較 | DBのタイムゾーンが日本時間であることが前提です。 |
+
+- DBコンテナは`compose.yaml`の`TZ: Asia/Tokyo`で日本時間にします。**これが効いていないと、直近24時間の集計が9時間ずれます。** 起動後に次のコマンドで確認してください。
+
+```bash
+docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" -e "SELECT @@system_time_zone, NOW(), UTC_TIMESTAMP();"'
+```
+
+- WebコンテナにもTZ（`TZ`環境変数と`date.timezone=Asia/Tokyo`）を設定しています。PHPが日時を生成して保存する箇所はなく、主な影響はApache/PHPログの時刻表記です。
+- 検知コンテナの稼働時間帯判定はコンテナのローカル時刻で行うため、`start_safestep.sh`が`TZ=Asia/Tokyo`を渡します。
+- 端末の時計がずれていると`occurred_at`もずれます。検知端末ではNTPなどで時刻同期を維持してください。
+
+## 10. 参照実装
 
 - [`001-create-events.sql`](../host/database/init/001-create-events.sql)
+- [`002-device-management.sql`](../host/database/init/002-device-management.sql)
+- [`heartbeat.php`](../host/host/api/device/heartbeat.php)
 - [`event.php`](../host/host/api/event.php)
 - [`analytics.php`](../host/host/api/analytics.php)
 - [`index.php`](../host/host/index.php)

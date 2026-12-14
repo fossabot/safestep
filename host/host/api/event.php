@@ -32,7 +32,7 @@ if (!is_array($data)) {
 
 // device_name: 英数字・_・- のみ、1〜64文字
 $device = $data['device_name'] ?? '';
-if (!is_string($device) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $device)) {
+if (!is_string($device) || !preg_match('/^[A-Za-z0-9_-]{1,64}\z/', $device)) {
     respond(400, ['ok' => false, 'error' => 'invalid device_name']);
 }
 
