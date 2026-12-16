@@ -110,7 +110,9 @@ mkdir -p "$PROJECT_DIR/alarm"
 
 PLAYER_PID=""
 
-if pgrep -f "python3.* alarm_player.py" > /dev/null; then
+# (No space before the file name: this script starts it with the full path, which a pattern
+# ending in " alarm_player.py" would not match, so a second player would be started.)
+if pgrep -f "python3.*alarm_player.py" > /dev/null; then
     echo "Alarm player is already running."
 else
     python3 -u "$PROJECT_DIR/alarm_player.py" > "$ALARM_LOG" 2>&1 &
@@ -134,7 +136,7 @@ AGENT_LOG="$PROJECT_DIR/safestep_agent.log"
 
 if [ -z "$SAFESTEP_DEVICE_TOKEN" ]; then
     echo "WARNING: no device token. Remote monitoring/settings are disabled (detection is not affected)."
-elif pgrep -f "python3.* safestep_agent.py" > /dev/null; then
+elif pgrep -f "python3.*safestep_agent.py" > /dev/null; then
     echo "Device agent is already running."
 else
     python3 -u "$PROJECT_DIR/safestep_agent.py" > "$AGENT_LOG" 2>&1 &
