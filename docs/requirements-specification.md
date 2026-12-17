@@ -45,7 +45,7 @@ SafeStep AIは、カメラ映像を端末上で処理して人物の通過方向
 | FR-06 | 通過イベントをサーバーへ送る | 実装済み。[`safestep_client.py`](../pi/safestep_client.py)が送信を行い、呼び出し側ではバックグラウンドスレッドを使用 |
 | FR-07 | APIキーでイベント登録を保護する | 実装済み。[`event.php`](../host/host/api/event.php)が`X-API-Key`ヘッダーを検証 |
 | FR-08 | イベントをDBへ保存する | 実装済み。MariaDBの`events`テーブルに保存（定義は[`001-create-events.sql`](../host/database/init/001-create-events.sql)） |
-| FR-09 | 管理者ログインとダッシュボードを提供する | 実装済み。ログインセッションで画面・分析APIを保護（[`auth.php`](../host/host/auth.php)） |
+| FR-09 | 管理者ログインとダッシュボードを提供する | 実装済み。ログインセッションで画面・分析APIを保護（[`auth.php`](../host/host/auth.php)）。同一IPから5回続けてログインに失敗すると15分間ロック（[`login.php`](../host/host/login.php)） |
 | FR-10 | イベント集計を表示する | 実装済み。全体・端末別の集計、最新50件、直近24時間の時間別集計（[`index.php`](../host/host/index.php)、[`analytics.php`](../host/host/api/analytics.php)） |
 | FR-11 | 定時起動・停止を行う | 本リポジトリの確認対象コードでは保証されない。OSのスケジューラ等を用いる場合は別途設定・検証する |
 | FR-12 | イベントとは別に警告ログ・日次統計テーブルを保存する | 未実装。現行DBには`events`テーブルのみがあり、集計はクエリ時に行う |

@@ -162,6 +162,13 @@ docker compose exec -T db sh -c 'exec mariadb-dump -u"$MARIADB_USER" -p"$MARIADB
   docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" -e "SELECT @@system_time_zone, NOW(), UTC_TIMESTAMP();"'
   ```
 - `host/host/lib/bootstrap.php`（端末管理・レポート・heartbeatのAPIが読み込む共通処理）がリポジトリに含まれていることを確認してください。ない場合、それらのAPIはHTTP 500になります。
+- ログイン試行制限：同じ接続元IPから**5回続けて**ログインに失敗すると、そのIPを**15分間**ロックします（ロック中は正しいパスワードでも拒否され、HTTP 429 を返します）。ログインに成功すると回数はリセットされます。状態はWebコンテナ内の一時ファイル（`/tmp/safestep_login`）に保存され、データベースは使いません。コンテナを作り直すとロックは解除されます。今すぐ解除する場合は次を実行してください。
+
+  ```bash
+  docker compose exec web rm -rf /tmp/safestep_login
+  ```
+
+  接続元IPは `REMOTE_ADDR` だけを使います。Dockerの設定によっては、LAN内のすべての端末が同じIP（Dockerのゲートウェイ）に見えることがあり、その場合は全員が一緒にロックされます。`tail -n 5 logs/apache/access.log` の先頭のIPが、実際の端末のIPになっているか確認してください。
 - Raspberry Pi 5の冷却・電源・ストレージ品質を確保してください。24/7用途では高耐久microSDよりSSDの利用を推奨します。
 - `restart: unless-stopped` はプロセス停止時の再起動設定であり、電源・ストレージ故障やDBバックアップの代替にはなりません。
 - イメージタグはメジャー・マイナーバージョンを固定していますが、長期運用では定期的にセキュリティ更新とバックアップ検証を行ってください。
