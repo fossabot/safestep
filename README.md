@@ -1,6 +1,8 @@
 <div align="center">
 
 # SafeStep AI
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Ftxk1-dev%2Fsafestep.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Ftxk1-dev%2Fsafestep?ref=badge_shield)
+
 
 ### 学校階段の逆走検知・音声注意喚起システム
 
@@ -181,3 +183,7 @@ PlantUML は現行のスクリプト/API構成を示すモジュール構成図�
 ## 参考・ライセンス
 
 - ライセンス：[MIT License](LICENSE)
+
+
+## License
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Ftxk1-dev%2Fsafestep.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Ftxk1-dev%2Fsafestep?ref=badge_large)
